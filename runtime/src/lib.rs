@@ -7,8 +7,8 @@ extern crate alloc;
 #[cfg(feature = "std")]
 include!(concat!(env!("OUT_DIR"), "/wasm_binary.rs"));
 // Standard prelude
+use frame_support::traits::InsideBoth;
 use sp_std::{borrow::Cow, prelude::*};
-
 // Codec and Encoding
 use codec::{Decode, Encode, MaxEncodedLen};
 
@@ -22,15 +22,12 @@ use frame_support::{
     pallet_prelude::{ConstU32, DispatchClass, Get},
     parameter_types,
     traits::{
-        fungible::{
-            HoldConsideration, NativeFromLeft, NativeOrWithId, UnionOf,
-        },
+        fungible::{HoldConsideration, NativeFromLeft, NativeOrWithId, UnionOf},
         schedule::Priority,
         tokens::{imbalance::ResolveAssetTo, pay::PayAssetFromAccount, GetSalary, PayFromAccount},
         AsEnsureOriginWithArg, ConstBool, ConstU128, ConstU16, ConstU64, ConstantStoragePrice,
-        EitherOfDiverse, EnsureOrigin, EqualPrivilegeOnly,
-        KeyOwnerProofSystem, LinearStoragePrice, Nothing, OriginTrait, VariantCountOf,
-        WithdrawReasons
+        EitherOfDiverse, EnsureOrigin, EqualPrivilegeOnly, KeyOwnerProofSystem, LinearStoragePrice,
+        Nothing, OriginTrait, VariantCountOf, WithdrawReasons,
     },
     weights::{
         constants::{BlockExecutionWeight, ExtrinsicBaseWeight, RocksDbWeight},
@@ -38,6 +35,7 @@ use frame_support::{
     },
     BoundedVec, PalletId,
 };
+use pallet_tx_pause::RuntimeCallNameOf;
 
 // FRAME System
 use frame_support::weights::constants::WEIGHT_REF_TIME_PER_SECOND;
@@ -57,6 +55,9 @@ use frame_election_provider_support::bounds::ElectionBoundsBuilder;
 use frame_election_provider_support::{
     onchain, BalancingConfig, ElectionDataProvider, SequentialPhragmen, VoteWeight,
 };
+use frame_support::traits::Contains;
+use frame_support::traits::OnRuntimeUpgrade;
+use pallet_transaction_payment::{FeeDetails, RuntimeDispatchInfo};
 
 // Assets
 use pallet_assets_precompiles::{InlineIdConfig, ERC20};
@@ -150,7 +151,7 @@ pub use runtime_common::{
     GasToWeight, OffchainSolutionWeightLimit, Price, Rate, Ratio, SystemContractsFilter,
 };
 
-pub use primitives::{currency::*,evm, time::*};
+pub use primitives::{currency::*, evm, time::*};
 
 mod assets_api;
 mod weights;
@@ -301,7 +302,7 @@ pub const VERSION: RuntimeVersion = RuntimeVersion {
     spec_name: alloc::borrow::Cow::Borrowed("reef"),
     impl_name: alloc::borrow::Cow::Borrowed("reef"),
     authoring_version: 1,
-    spec_version: 14,
+    spec_version: 20,
     impl_version: 11,
     apis: RUNTIME_API_VERSIONS,
     transaction_version: 2,
@@ -329,11 +330,32 @@ parameter_types! {
     pub const BlockHashCount: BlockNumber = 2400;
     pub const SS58Prefix: u8 = 42;
 }
+/// Calls that cannot be paused by the tx-pause pallet.
+pub struct TxPauseWhitelistedCalls;
+/// Whitelist `Balances::transfer_keep_alive`, all others are pauseable.
+impl Contains<RuntimeCallNameOf<Runtime>> for TxPauseWhitelistedCalls {
+    fn contains(full_name: &RuntimeCallNameOf<Runtime>) -> bool {
+        match (full_name.0.as_slice(), full_name.1.as_slice()) {
+            (b"Balances", b"transfer_keep_alive") => true,
+            _ => false,
+        }
+    }
+}
+
+impl pallet_tx_pause::Config for Runtime {
+    type RuntimeEvent = RuntimeEvent;
+    type RuntimeCall = RuntimeCall;
+    type PauseOrigin = EnsureRoot<AccountId>;
+    type UnpauseOrigin = EnsureRoot<AccountId>;
+    type WhitelistedCalls = TxPauseWhitelistedCalls;
+    type MaxNameLen = ConstU32<256>;
+    type WeightInfo = pallet_tx_pause::weights::SubstrateWeight<Runtime>;
+}
 
 #[derive_impl(frame_system::config_preludes::SolochainDefaultConfig)]
 impl frame_system::Config for Runtime {
     /// The basic call filter to use in dispatchable.
-    type BaseCallFilter = frame_support::traits::Everything;
+    type BaseCallFilter = InsideBoth<SafeMode, TxPause>;
     /// Block & extrinsics weights: base values and limits.
     type BlockWeights = RuntimeBlockWeights;
     /// The maximum length of a block (in bytes).
@@ -372,7 +394,7 @@ impl frame_system::Config for Runtime {
     /// The data to be stored in an account.
     type AccountData = pallet_balances::AccountData<Balance>;
     /// Weight information for the extrinsics of this pallet.
-    type SystemWeightInfo = ();
+    type SystemWeightInfo = frame_system::weights::SubstrateWeight<Runtime>;
     /// This is used as an identifier of the chain. 42 is the generic substrate prefix.
     type SS58Prefix = SS58Prefix;
     /// This is a hook that is use when setCode is called - not require unless using cumulus.
@@ -384,8 +406,129 @@ impl frame_system::Config for Runtime {
 pub type Migrations = migrations::Unreleased;
 
 pub mod migrations {
-    /// Unreleased migrations. Add new ones here:
-    pub type Unreleased = pallet_staking::migrations::v2::MigrateToV2<crate::Runtime>;
+    // Unreleased migrations. Add new ones here:
+    pub type Unreleased = crate::MigrateBalancesTo12Decimals<crate::Runtime>;
+}
+
+pub struct MigrateBalancesTo12Decimals<T>(frame_support::pallet_prelude::PhantomData<T>);
+
+impl<T: frame_system::Config> OnRuntimeUpgrade for MigrateBalancesTo12Decimals<T>
+where
+    T::AccountData:
+        From<pallet_balances::AccountData<u128>> + Into<pallet_balances::AccountData<u128>>,
+{
+    fn on_runtime_upgrade() -> Weight {
+        const DECIMAL_CONVERSION: u128 = 1_000_000;
+        let mut migrated_count = 0u64;
+
+        log::info!("Starting balance . from 18 to 12 decimals");
+
+        // Use translate to convert AccountInfo with proper type handling
+        frame_system::Account::<T>::translate::<
+            frame_system::AccountInfo<T::Nonce, pallet_balances::AccountData<u128>>,
+            _,
+        >(|_key, mut old_info| {
+            // Divide all balance fields by the conversion factor
+            old_info.data.free /= DECIMAL_CONVERSION;
+            old_info.data.reserved /= DECIMAL_CONVERSION;
+            old_info.data.frozen /= DECIMAL_CONVERSION;
+            // flags remain unchanged
+
+            migrated_count += 1;
+
+            // Convert back to the generic type
+            Some(frame_system::AccountInfo {
+                nonce: old_info.nonce,
+                consumers: old_info.consumers,
+                providers: old_info.providers,
+                sufficients: old_info.sufficients,
+                data: old_info.data.into(),
+            })
+        });
+
+        // Migrate total issuance
+        pallet_balances::TotalIssuance::<Runtime>::mutate(|issuance| {
+            *issuance /= DECIMAL_CONVERSION;
+        });
+
+        log::info!("Migrated {} accounts", migrated_count);
+        T::DbWeight::get().reads_writes(migrated_count + 1, migrated_count + 1)
+    }
+
+    #[cfg(feature = "try-runtime")]
+    fn pre_upgrade() -> Result<Vec<u8>, sp_runtime::TryRuntimeError> {
+        use codec::Encode;
+
+        let account_count = frame_system::Account::<T>::iter().count() as u32;
+        log::info!("Pre-upgrade: {} accounts to migrate", account_count);
+
+        // Store a sample account balance for verification
+        if let Some((account_id, account_info)) = frame_system::Account::<T>::iter().next() {
+            // Convert to concrete type to access fields
+            let balance_data: pallet_balances::AccountData<u128> = account_info.data.into();
+            let sample = (account_id, balance_data.free);
+            return Ok(sample.encode());
+        }
+
+        Ok(account_count.encode())
+    }
+
+    #[cfg(feature = "try-runtime")]
+    fn post_upgrade(state: Vec<u8>) -> Result<(), sp_runtime::TryRuntimeError> {
+        use codec::Decode;
+
+        if let Ok((account_id, old_balance)) = <(T::AccountId, u128)>::decode(&mut &state[..]) {
+            let new_account_info = frame_system::Account::<T>::get(&account_id);
+            let balance_data: pallet_balances::AccountData<u128> = new_account_info.data.into();
+            let expected_balance = old_balance / 1_000_000;
+
+            assert_eq!(
+                balance_data.free, expected_balance,
+                "Balance migration failed for sample account"
+            );
+
+            log::info!("Post-upgrade verification passed");
+        }
+
+        Ok(())
+    }
+}
+
+parameter_types! {
+    pub const EnterDuration: BlockNumber = 4 * HOURS;
+    pub const EnterDepositAmount: Balance = 2_000_000 * DOLLARS;
+    pub const ExtendDuration: BlockNumber = 2 * HOURS;
+    pub const ExtendDepositAmount: Balance = 1_000_000 * DOLLARS;
+    pub const ReleaseDelay: u32 = 2 * DAYS;
+}
+
+/// Calls that can bypass the safe-mode pallet.
+pub struct SafeModeWhitelistedCalls;
+impl Contains<RuntimeCall> for SafeModeWhitelistedCalls {
+    fn contains(call: &RuntimeCall) -> bool {
+        match call {
+            RuntimeCall::System(_) | RuntimeCall::SafeMode(_) | RuntimeCall::TxPause(_) => true,
+            _ => false,
+        }
+    }
+}
+
+impl pallet_safe_mode::Config for Runtime {
+    type RuntimeEvent = RuntimeEvent;
+    type Currency = Balances;
+    type RuntimeHoldReason = RuntimeHoldReason;
+    type WhitelistedCalls = SafeModeWhitelistedCalls;
+    type EnterDuration = EnterDuration;
+    type EnterDepositAmount = EnterDepositAmount;
+    type ExtendDuration = ExtendDuration;
+    type ExtendDepositAmount = ExtendDepositAmount;
+    type ForceEnterOrigin = EnsureRootWithSuccess<AccountId, ConstU32<9>>;
+    type ForceExtendOrigin = EnsureRootWithSuccess<AccountId, ConstU32<11>>;
+    type ForceExitOrigin = EnsureRoot<AccountId>;
+    type ForceDepositOrigin = EnsureRoot<AccountId>;
+    type ReleaseDelay = ReleaseDelay;
+    type Notify = ();
+    type WeightInfo = pallet_safe_mode::weights::SubstrateWeight<Runtime>;
 }
 
 parameter_types! {
@@ -403,7 +546,7 @@ impl pallet_session::Config for Runtime {
     type Keys = opaque::SessionKeys;
     type WeightInfo = ();
     type Currency = Balances;
-	type KeyDeposit = ();
+    type KeyDeposit = ();
     type DisablingStrategy = pallet_session::disabling::UpToLimitWithReEnablingDisablingStrategy;
 }
 
@@ -417,34 +560,36 @@ parameter_types! {
 }
 
 impl pallet_revive::Config for Runtime {
-   type Time = Timestamp;
-	type Balance = Balance;
-	type Currency = Balances;
-	type RuntimeEvent = RuntimeEvent;
-	type RuntimeCall = RuntimeCall;
-	type RuntimeOrigin = RuntimeOrigin;
-	type DepositPerItem = DepositPerItem;
-	type DepositPerChildTrieItem = DepositPerChildTrieItem;
-	type DepositPerByte = DepositPerByte;
-	type WeightInfo = pallet_revive::weights::SubstrateWeight<Self>;
-	type Precompiles =
-		(ERC20<Self, InlineIdConfig<0x1>, Instance1>, ERC20<Self, InlineIdConfig<0x2>, Instance2>);
-	type AddressMapper = pallet_revive::AccountId32Mapper<Self>;
-	type RuntimeMemory = ConstU32<{ 128 * 1024 * 1024 }>;
-	type PVFMemory = ConstU32<{ 512 * 1024 * 1024 }>;
-	type UnsafeUnstableInterface = ConstBool<false>;
-	type UploadOrigin = EnsureSigned<Self::AccountId>;
-	type InstantiateOrigin = EnsureSigned<Self::AccountId>;
-	type RuntimeHoldReason = RuntimeHoldReason;
-	type CodeHashLockupDepositPercent = CodeHashLockupDepositPercent;
-	type ChainId = ConstU64<13939>;
-	type NativeToEthRatio = ConstU32<1>; // 10^(18 - 12) Eth is 10^18, Native is 10^12.
-	type FindAuthor = <Runtime as pallet_authorship::Config>::FindAuthor;
-	type AllowEVMBytecode = ConstBool<true>;
-	type FeeInfo = pallet_revive::evm::fees::Info<Address, Signature, EthExtraImpl>;
-	type MaxEthExtrinsicWeight = MaxEthExtrinsicWeight;
-	type DebugEnabled = ConstBool<false>;
-    type GasScale = ConstU32<50000_000>;
+    type Time = Timestamp;
+    type Balance = Balance;
+    type Currency = Balances;
+    type RuntimeEvent = RuntimeEvent;
+    type RuntimeCall = RuntimeCall;
+    type RuntimeOrigin = RuntimeOrigin;
+    type DepositPerItem = DepositPerItem;
+    type DepositPerChildTrieItem = DepositPerChildTrieItem;
+    type DepositPerByte = DepositPerByte;
+    type WeightInfo = pallet_revive::weights::SubstrateWeight<Self>;
+    type Precompiles = (
+        ERC20<Self, InlineIdConfig<0x1>, Instance1>,
+        ERC20<Self, InlineIdConfig<0x2>, Instance2>,
+    );
+    type AddressMapper = pallet_revive::AccountId32Mapper<Self>;
+    type RuntimeMemory = ConstU32<{ 128 * 1024 * 1024 }>;
+    type PVFMemory = ConstU32<{ 512 * 1024 * 1024 }>;
+    type UnsafeUnstableInterface = ConstBool<false>;
+    type UploadOrigin = EnsureSigned<Self::AccountId>;
+    type InstantiateOrigin = EnsureSigned<Self::AccountId>;
+    type RuntimeHoldReason = RuntimeHoldReason;
+    type CodeHashLockupDepositPercent = CodeHashLockupDepositPercent;
+    type ChainId = ConstU64<13939>;
+    type NativeToEthRatio = ConstU32<1_000_000>; // 10^(18 - 12) Eth is 10^18, Native is 10^12.
+    type FindAuthor = <Runtime as pallet_authorship::Config>::FindAuthor;
+    type AllowEVMBytecode = ConstBool<true>;
+    type FeeInfo = pallet_revive::evm::fees::Info<Address, Signature, EthExtraImpl>;
+    type MaxEthExtrinsicWeight = MaxEthExtrinsicWeight;
+    type DebugEnabled = ConstBool<false>;
+    type GasScale = ConstU32<1000>;
 }
 
 parameter_types! {
@@ -457,7 +602,7 @@ parameter_types! {
 impl pallet_session::historical::Config for Runtime {
     type RuntimeEvent = RuntimeEvent;
     type FullIdentification = ();
-	type FullIdentificationOf = pallet_staking::UnitIdentificationOf<Self>;
+    type FullIdentificationOf = pallet_staking::UnitIdentificationOf<Self>;
 }
 
 pallet_staking_reward_curve::build! {
@@ -533,7 +678,7 @@ impl pallet_nomination_pools::Config for Runtime {
 parameter_types! {
     pub const BagThresholds: &'static [u64] = &voter_bags::THRESHOLDS;
     pub const AutoRebagNumber: u32 = 10;
-}                                                           
+}
 
 type VoterBagsListInstance = pallet_bags_list::Instance1;
 impl pallet_bags_list::Config<VoterBagsListInstance> for Runtime {
@@ -572,7 +717,7 @@ const MAX_QUOTA_NOMINATIONS: u32 = 16;
 impl pallet_staking::Config for Runtime {
     type OldCurrency = Balances;
     type Validators = Historical;
-	type ValidatorId = sp_runtime::traits::ConvertInto;
+    type ValidatorId = sp_runtime::traits::ConvertInto;
     type RuntimeHoldReason = RuntimeHoldReason;
     type Currency = Balances;
     type MaxExposurePageSize = ConstU32<256>;
@@ -953,22 +1098,21 @@ parameter_types! {
 }
 
 parameter_types! {
-    pub const TransactionByteFee: Balance = 10 * MILLI_REEF;
+    pub const TransactionByteFee: Balance = 10 * MICRO_REEF;
     pub const TargetBlockFullness: Perquintill = Perquintill::from_percent(25);
     pub AdjustmentVariable: Multiplier = Multiplier::saturating_from_rational(1, 100_000);
-    pub MinimumMultiplier:  Multiplier = Multiplier::saturating_from_rational(1, 1_000_000_000 as u128);
+    pub MinimumMultiplier:  Multiplier = Multiplier::saturating_from_rational(1, 10 as u128);
     pub MaximumMultiplier: Multiplier = Bounded::max_value();
     pub const OperationalFeeMultiplier: u8 = 5;
     pub TipPerWeightStep: Balance = 0;
 }
 
-#[allow(deprecated)]
 impl pallet_transaction_payment::Config for Runtime {
     type RuntimeEvent = RuntimeEvent;
     type OnChargeTransaction = pallet_transaction_payment::FungibleAdapter<Balances, ()>;
     type OperationalFeeMultiplier = OperationalFeeMultiplier;
     type WeightToFee = pallet_revive::evm::fees::BlockRatioFee<1, 1, Self, Balance>;
-    type LengthToFee = ConstantMultiplier<Balance,TransactionByteFee>;
+    type LengthToFee = ConstantMultiplier<Balance, TransactionByteFee>;
     type FeeMultiplierUpdate = SubstrateTargetedFeeAdjustment<
         Self,
         TargetBlockFullness,
@@ -1433,7 +1577,7 @@ impl pallet_assets::Config<Instance1> for Runtime {
     type CallbackHandle = ();
     type WeightInfo = pallet_assets::weights::SubstrateWeight<Runtime>;
     type RemoveItemsLimit = ConstU32<1000>;
-    type ReserveData = ();  
+    type ReserveData = ();
     #[cfg(feature = "runtime-benchmarks")]
     type BenchmarkHelper = ();
 }
@@ -2004,6 +2148,11 @@ mod runtime {
     #[runtime::pallet_index(71)]
     pub type AssetConversionTxPayment = pallet_asset_conversion_tx_payment::Pallet<Runtime>;
 
+    #[runtime::pallet_index(72)]
+    pub type SafeMode = pallet_safe_mode::Pallet<Runtime>;
+
+    #[runtime::pallet_index(73)]
+    pub type TxPause = pallet_tx_pause::Pallet<Runtime>;
 }
 
 /// The address format for describing accounts.
@@ -2026,11 +2175,13 @@ pub type SignedExtra = (
     frame_system::CheckWeight<Runtime>,
     module_transaction_payment::ChargeTransactionPayment<Runtime>,
     pallet_revive::evm::tx_extension::SetOrigin<Runtime>,
-	frame_system::WeightReclaim<Runtime>,
+    frame_system::WeightReclaim<Runtime>,
     module_evm::SetEvmOrigin<Runtime>,
 );
 
 pub type TxExtension = (
+    frame_system::AuthorizeCall<Runtime>,
+    frame_system::CheckNonZeroSender<Runtime>,
     frame_system::CheckSpecVersion<Runtime>,
     frame_system::CheckTxVersion<Runtime>,
     frame_system::CheckGenesis<Runtime>,
@@ -2038,12 +2189,12 @@ pub type TxExtension = (
     frame_system::CheckNonce<Runtime>,
     frame_system::CheckWeight<Runtime>,
     pallet_skip_feeless_payment::SkipCheckIfFeeless<
-		Runtime,
-		pallet_asset_conversion_tx_payment::ChargeAssetTxPayment<Runtime>,
-	>,
+        Runtime,
+        pallet_asset_conversion_tx_payment::ChargeAssetTxPayment<Runtime>,
+    >,
     pallet_revive::evm::tx_extension::SetOrigin<Runtime>,
-	frame_system::WeightReclaim<Runtime>,
-    module_evm::SetEvmOrigin<Runtime>,
+    frame_system::WeightReclaim<Runtime>,
+    // module_evm::SetEvmOrigin<Runtime>,
 );
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -2055,6 +2206,8 @@ impl EthExtra for EthExtraImpl {
 
     fn get_eth_extension(nonce: u32, tip: Balance) -> Self::Extension {
         (
+            frame_system::AuthorizeCall::<Runtime>::new(),
+            frame_system::CheckNonZeroSender::<Runtime>::new(),
             frame_system::CheckSpecVersion::<Runtime>::new(),
             frame_system::CheckTxVersion::<Runtime>::new(),
             frame_system::CheckGenesis::<Runtime>::new(),
@@ -2062,10 +2215,10 @@ impl EthExtra for EthExtraImpl {
             frame_system::CheckNonce::<Runtime>::from(nonce),
             frame_system::CheckWeight::<Runtime>::new(),
             pallet_asset_conversion_tx_payment::ChargeAssetTxPayment::<Runtime>::from(tip, None)
-				.into(),
+                .into(),
             pallet_revive::evm::tx_extension::SetOrigin::<Runtime>::new_from_eth_transaction(),
-			frame_system::WeightReclaim::<Runtime>::new(),
-            module_evm::SetEvmOrigin::<Runtime>::new(),
+            frame_system::WeightReclaim::<Runtime>::new(),
+            // module_evm::SetEvmOrigin::<Runtime>::new(),
         )
     }
 }
@@ -2086,7 +2239,8 @@ pub type Executive = frame_executive::Executive<
     Block,
     frame_system::ChainContext<Runtime>,
     Runtime,
-    AllPalletsWithSystem   
+    AllPalletsWithSystem,
+    Migrations,
 >;
 
 impl<C> frame_system::offchain::CreateTransactionBase<C> for Runtime
@@ -2141,6 +2295,8 @@ where
             .saturating_sub(1);
         let tip = 0;
         let tx_ext: TxExtension = (
+            frame_system::AuthorizeCall::<Runtime>::new(),
+            frame_system::CheckNonZeroSender::<Runtime>::new(),
             frame_system::CheckSpecVersion::<Runtime>::new(),
             frame_system::CheckTxVersion::<Runtime>::new(),
             frame_system::CheckGenesis::<Runtime>::new(),
@@ -2148,13 +2304,13 @@ where
             frame_system::CheckNonce::<Runtime>::from(nonce),
             frame_system::CheckWeight::<Runtime>::new(),
             pallet_skip_feeless_payment::SkipCheckIfFeeless::from(
-				pallet_asset_conversion_tx_payment::ChargeAssetTxPayment::<Runtime>::from(
-					tip, None,
-				),
-			),
+                pallet_asset_conversion_tx_payment::ChargeAssetTxPayment::<Runtime>::from(
+                    tip, None,
+                ),
+            ),
             pallet_revive::evm::tx_extension::SetOrigin::<Runtime>::default(),
-			frame_system::WeightReclaim::<Runtime>::new(),
-            module_evm::SetEvmOrigin::<Runtime>::new(),
+            frame_system::WeightReclaim::<Runtime>::new(),
+            // module_evm::SetEvmOrigin::<Runtime>::new(),
         );
         let raw_payload = SignedPayload::new(call, tx_ext)
             .map_err(|e| {
@@ -2439,6 +2595,24 @@ pallet_revive::impl_runtime_apis_plus_revive_traits!(
             len: u32,
         ) -> pallet_transaction_payment_rpc_runtime_api::FeeDetails<Balance> {
             TransactionPayment::query_fee_details(uxt, len)
+        }
+        fn query_weight_to_fee(weight: Weight) -> Balance {
+            TransactionPayment::weight_to_fee(weight)
+        }
+        fn query_length_to_fee(length: u32) -> Balance {
+            TransactionPayment::length_to_fee(length)
+        }
+    }
+
+
+    impl pallet_transaction_payment_rpc_runtime_api::TransactionPaymentCallApi<Block, Balance, RuntimeCall>
+        for Runtime
+    {
+        fn query_call_info(call: RuntimeCall, len: u32) -> RuntimeDispatchInfo<Balance> {
+            TransactionPayment::query_call_info(call, len)
+        }
+        fn query_call_fee_details(call: RuntimeCall, len: u32) -> FeeDetails<Balance> {
+            TransactionPayment::query_call_fee_details(call, len)
         }
         fn query_weight_to_fee(weight: Weight) -> Balance {
             TransactionPayment::weight_to_fee(weight)

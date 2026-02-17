@@ -1,0 +1,275 @@
+[workspace]
+resolver = "2"
+
+members = ['node', 'modules/*', 'modules/revive/rpc', 'runtime']
+
+[profile.dev.package]
+blake2 = { opt-level = 3 }
+blake2b_simd = { opt-level = 3 }
+chacha20poly1305 = { opt-level = 3 }
+cranelift-codegen = { opt-level = 3 }
+crc32fast = { opt-level = 3 }
+crossbeam-deque = { opt-level = 3 }
+crypto-mac = { opt-level = 3 }
+curve25519-dalek = { opt-level = 3 }
+ed25519-zebra = { opt-level = 3 }
+futures-channel = { opt-level = 3 }
+hashbrown = { opt-level = 3 }
+hash-db = { opt-level = 3 }
+hmac = { opt-level = 3 }
+httparse = { opt-level = 3 }
+integer-sqrt = { opt-level = 3 }
+k256 = { opt-level = 3 }
+keccak = { opt-level = 3 }
+libm = { opt-level = 3 }
+librocksdb-sys = { opt-level = 3 }
+libsecp256k1 = { opt-level = 3 }
+libz-sys = { opt-level = 3 }
+mio = { opt-level = 3 }
+nalgebra = { opt-level = 3 }
+num-bigint = { opt-level = 3 }
+parking_lot = { opt-level = 3 }
+parking_lot_core = { opt-level = 3 }
+percent-encoding = { opt-level = 3 }
+primitive-types = { opt-level = 3 }
+ring = { opt-level = 3 }
+rustls = { opt-level = 3 }
+secp256k1 = { opt-level = 3 }
+sha2 = { opt-level = 3 }
+sha3 = { opt-level = 3 }
+smallvec = { opt-level = 3 }
+snow = { opt-level = 3 }
+twox-hash = { opt-level = 3 }
+uint = { opt-level = 3 }
+wasmi = { opt-level = 3 }
+x25519-dalek = { opt-level = 3 }
+yamux = { opt-level = 3 }
+zeroize = { opt-level = 3 }
+
+[profile.release]
+panic = "unwind"
+
+[profile.production]
+inherits = "release"
+
+lto = "fat"
+codegen-units = 1
+
+[workspace.lints.rust]
+suspicious_double_ref_op = { level = "allow", priority = 2 }
+# `substrate_runtime` is a common `cfg` condition name used in the repo.
+unexpected_cfgs = { level = "warn", check-cfg = [
+	'cfg(build_opt_level, values("3"))',
+	'cfg(build_profile, values("debug", "release"))',
+	'cfg(enable_alloc_error_handler)',
+	'cfg(fuzzing)',
+	'cfg(ignore_flaky_test)',
+	'cfg(substrate_runtime)',
+] }
+
+[workspace.dependencies]
+docify = { version = "0.2.9" }
+futures-timer = { version = "3.0.2" }
+syn = { version = "2.0.87" }
+quote = { version = "1.0.37" }
+bitflags = { version = "1.3.2" }
+itertools = { version = "0.11" }
+proptest = { version = "1" }
+strum = { version = "0.26.3", default-features = false }
+toml = { version = "0.8.12" }
+cargo_metadata = { version = "0.15.4" }
+proc-macro2 = { version = "1.0.86" }
+secp256k1 = { version = "0.28.0", default-features = false }
+assert_matches = { version = "1.5.0" }
+array-bytes = { version = "6.2.2", default-features = false }
+serde = { version = "1.0.214", default-features = false }
+parking_lot = { version = "0.12.1", default-features = false }
+rand_chacha = { version = "0.3.1", default-features = false }
+ripemd = { version = "0.1.3", default-features = false }
+rand_pcg = { version = "0.3.1" }
+rand = { version = "0.8.5", default-features = false }
+paste = { version = "1.0.15", default-features = false }
+num-traits = { version = "0.2.17", default-features = false }
+num-integer = { version = "0.1.46", default-features = false }
+num-bigint = { version = "0.4.3", default-features = false }
+humantime-serde = { version = "1.1" }
+hex-literal = { version = "0.4.1", default-features = false }
+ethereum-types = { version = "0.15.1", default-features = false }
+environmental = { version = "1.1.4", default-features = false }
+derive_more = { version = "0.99.17", default-features = false }
+alloy-core = { version = "1.1.0", default-features = false }
+revm = { version = "27.0.2", default-features = false }
+alloy-consensus = { version = "1.0.41", default-features = false }
+alloy-trie = { version = "0.9.1", default-features = false }
+bn = { package = "substrate-bn", version = "0.6", default-features = false }
+primitive-types = { version = "0.13.1", default-features = false, features = [
+	"num-traits",
+] }
+git2 = { version = "0.20.0", default-features = false }
+static_init = { version = "1.0.3" }
+test-case = { version = "=3.3.1" }
+pretty_assertions = { version = "1.3.0" }
+env_logger = { version = "0.11.2" }
+tokio = { version = "1.45.0", default-features = false }
+thiserror = { version = "1.0.64" }
+subxt-signer = { version = "0.43" }
+subxt = { version = "0.43", default-features = false }
+sqlx = { version = "0.8.2" }
+anyhow = { version = "1.0.81", default-features = false }
+clap = { version = "4.5.13" }
+futures = { version = "0.3.31" }
+scale-info = { version = "2.11.6", default-features = false }
+jsonrpsee = { version = "0.24.8" }
+serde_json = { version = "1.0.132", default-features = false }
+hex = { version = "0.4.3", default-features = false }
+rlp = { version = "0.6.1", default-features = false }
+k256 = { version = "0.13.4", default-features = false }
+impl-trait-for-tuples = { version = "0.2.2" }
+codec = { version = "3.7.5", default-features = false, package = "parity-scale-codec" }
+ethereum-standards = { path = "../polkadot-sdk/substrate/primitives/ethereum-standards", default-features = false }
+substrate-wasm-builder = { path = "../polkadot-sdk/substrate/utils/wasm-builder", default-features = false }
+frame-executive = { path = "../polkadot-sdk/substrate/frame/executive", default-features = false }
+frame-system-rpc-runtime-api = { path = "../polkadot-sdk/substrate/frame/system/rpc/runtime-api", default-features = false }
+frame-support = { path = "../polkadot-sdk/substrate/frame/support", default-features = false }
+frame-system-benchmarking = { path = "../polkadot-sdk/substrate/frame/system/benchmarking", default-features = false }
+frame-metadata-hash-extension = { path = "../polkadot-sdk/substrate/frame/metadata-hash-extension", default-features = false }
+frame-system = { path = "../polkadot-sdk/substrate/frame/system", default-features = false }
+frame-benchmarking-cli = { path = "../polkadot-sdk/substrate/utils/frame/benchmarking-cli", default-features = false }
+frame-benchmarking = { path = "../polkadot-sdk/substrate/frame/benchmarking", default-features = false }
+frame-election-provider-support = { path = "../polkadot-sdk/substrate/frame/election-provider-support", default-features = false }
+pallet-balances = { path = "../polkadot-sdk/substrate/frame/balances", default-features = false }
+pallet-bounties = { path = "../polkadot-sdk/substrate/frame/bounties", default-features = false }
+pallet-child-bounties = { path = "../polkadot-sdk/substrate/frame/child-bounties", default-features = false }
+pallet-core-fellowship = { path = "../polkadot-sdk/substrate/frame/core-fellowship", default-features = false }
+pallet-delegated-staking = { path = "../polkadot-sdk/substrate/frame/delegated-staking", default-features = false }
+pallet-referenda = { path = "../polkadot-sdk/substrate/frame/referenda", default-features = false }
+pallet-revive = { path = "modules/revive", default-features = false }
+revive-dev-node = { path = "modules/revive/dev-node/node", default-features = false }
+revive-dev-runtime = { path = "../polkadot-sdk/substrate/frame/revive/dev-node/runtime", default-features = false }
+pallet-revive-eth-rpc = { path = "modules/revive/rpc", default-features = false }
+pallet-revive-fixtures = { path = "modules/revive/fixtures", default-features = false }
+pallet-revive-proc-macro = { path = "modules/revive/proc-macro", default-features = false }
+pallet-revive-uapi = { path = "modules/revive/uapi", default-features = false }
+pallet-conviction-voting = { path = "../polkadot-sdk/substrate/frame/conviction-voting", default-features = false }
+pallet-identity = { path = "../polkadot-sdk/substrate/frame/identity", default-features = false }
+pallet-grandpa = { path = "../polkadot-sdk/substrate/frame/grandpa", default-features = false }
+pallet-indices = { path = "../polkadot-sdk/substrate/frame/indices", default-features = false }
+pallet-insecure-randomness-collective-flip = { path = "../polkadot-sdk/substrate/frame/insecure-randomness-collective-flip", default-features = false }
+pallet-scheduler = { path = "../polkadot-sdk/substrate/frame/scheduler", default-features = false }
+pallet-sudo = { path = "../polkadot-sdk/substrate/frame/sudo", default-features = false }
+pallet-salary = { path = "../polkadot-sdk/substrate/frame/salary", default-features = false }
+pallet-skip-feeless-payment = { path = "../polkadot-sdk/substrate/frame/transaction-payment/skip-feeless-payment", default-features = false }
+pallet-timestamp = { path = "../polkadot-sdk/substrate/frame/timestamp", default-features = false }
+pallet-transaction-payment = { path = "../polkadot-sdk/substrate/frame/transaction-payment", default-features = false }
+pallet-transaction-payment-rpc-runtime-api = { path = "../polkadot-sdk/substrate/frame/transaction-payment/rpc/runtime-api", default-features = false }
+pallet-utility = { path = "../polkadot-sdk/substrate/frame/utility", default-features = false }
+pallet-multisig = { path = "../polkadot-sdk/substrate/frame/multisig", default-features = false }
+pallet-staking = { path = "modules/staking", default-features = false }
+pallet-bags-list = { path = "../polkadot-sdk/substrate/frame/bags-list", default-features = false }
+pallet-collective = { path = "../polkadot-sdk/substrate/frame/collective", default-features = false }
+pallet-proxy = { path = "../polkadot-sdk/substrate/frame/proxy", default-features = false }
+pallet-parameters = { path = "../polkadot-sdk/substrate/frame/parameters", default-features = false }
+pallet-preimage = { path = "../polkadot-sdk/substrate/frame/preimage", default-features = false }
+pallet-session = { path = "../polkadot-sdk/substrate/frame/session", default-features = false, features = [
+	"historical",
+] }
+pallet-session-benchmarking = { path = "../polkadot-sdk/substrate/frame/session/benchmarking", default-features = false }
+pallet-staking-reward-curve = { path = "../polkadot-sdk/substrate/frame/staking/reward-curve", default-features = false }
+pallet-authorship = { path = "../polkadot-sdk/substrate/frame/authorship", default-features = false }
+pallet-babe = { path = "../polkadot-sdk/substrate/frame/babe", default-features = false }
+pallet-treasury = { path = "../polkadot-sdk/substrate/frame/treasury", default-features = false }
+pallet-elections-phragmen = { path = "../polkadot-sdk/substrate/frame/elections-phragmen", default-features = false }
+sp-consensus-babe = { path = "../polkadot-sdk/substrate/primitives/consensus/babe", default-features = false }
+sp-genesis-builder = { path = "../polkadot-sdk/substrate/primitives/genesis-builder", default-features = false }
+pallet-im-online = { path = "../polkadot-sdk/substrate/frame/im-online", default-features = false }
+pallet-transaction-payment-rpc = { path = "../polkadot-sdk/substrate/frame/transaction-payment/rpc", default-features = false }
+pallet-offences = { path = "../polkadot-sdk/substrate/frame/offences", default-features = false }
+pallet-staking-runtime-api = { path = "../polkadot-sdk/substrate/frame/staking/runtime-api", default-features = false }
+sp-authority-discovery = { path = "../polkadot-sdk/substrate/primitives/authority-discovery", default-features = false }
+pallet-authority-discovery = { path = "../polkadot-sdk/substrate/frame/authority-discovery", default-features = false }
+frame = { path = "../polkadot-sdk/substrate/frame", default-features = false, package = "polkadot-sdk-frame" }
+pallet-assets = { path = "modules/assets", default-features = false }
+pallet-assets-precompiles = { path = "modules/assets/precompiles", default-features = false }
+pallet-asset-tx-payment = { path = "../polkadot-sdk/substrate/frame/transaction-payment/asset-tx-payment", default-features = false }
+pallet-asset-rewards = { path = "../polkadot-sdk/substrate/frame/asset-rewards", default-features = false }
+pallet-asset-rate = { path = "../polkadot-sdk/substrate/frame/asset-rate", default-features = false }
+pallet-asset-conversion = { path = "../polkadot-sdk/substrate/frame/asset-conversion", default-features = false }
+pallet-asset-conversion-ops = { path = "../polkadot-sdk/substrate/frame/asset-conversion/ops", default-features = false }
+pallet-asset-conversion-tx-payment = { path = "../polkadot-sdk/substrate/frame/transaction-payment/asset-conversion-tx-payment", default-features = false }
+pallet-assets-freezer = { path = "modules/assets-freezer", default-features = false }
+pallet-assets-holder = { path = "../polkadot-sdk/substrate/frame/assets-holder", default-features = false }
+pallet-ranked-collective = { path = "../polkadot-sdk/substrate/frame/ranked-collective", default-features = false }
+
+pallet-election-phragmen = { package = "pallet-elections-phragmen", path = "../polkadot-sdk/substrate/frame/elections-phragmen", default-features = false }
+pallet-election-provider-multi-phase = { path = "../polkadot-sdk/substrate/frame/election-provider-multi-phase", default-features = false }
+pallet-nomination-pools = { path = "../polkadot-sdk/substrate/frame/nomination-pools", default-features = false }
+pallet-nomination-pools-runtime-api = { path = "../polkadot-sdk/substrate/frame/nomination-pools/runtime-api", default-features = false }
+pallet-nomination-pools-benchmarking = { path = "../polkadot-sdk/substrate/frame/nomination-pools/benchmarking", default-features = false }
+log = { version = "0.4.22", default-features = false }
+
+# Primitives                                       
+sp-api = { path = "../polkadot-sdk/substrate/primitives/api", default-features = false }
+sp-application-crypto = { path = "../polkadot-sdk/substrate/primitives/application-crypto", default-features = false }
+sp-block-builder = { path = "../polkadot-sdk/substrate/primitives/block-builder", default-features = false }
+sp-core = { path = "../polkadot-sdk/substrate/primitives/core", default-features = false }
+sp-inherents = { path = "../polkadot-sdk/substrate/primitives/inherents", default-features = false }
+sp-io = { path = "../polkadot-sdk/substrate/primitives/io", default-features = false }
+sp-offchain = { path = "../polkadot-sdk/substrate/primitives/offchain", default-features = false }
+sp-runtime = { path = "../polkadot-sdk/substrate/primitives/runtime", default-features = false }
+sp-session = { path = "../polkadot-sdk/substrate/primitives/session", default-features = false }
+sp-staking = { path = "../polkadot-sdk/substrate/primitives/staking", default-features = false }
+sp-std = { path = "../polkadot-sdk/substrate/primitives/std", default-features = false }
+sp-transaction-pool = { path = "../polkadot-sdk/substrate/primitives/transaction-pool", default-features = false }
+sp-version = { path = "../polkadot-sdk/substrate/primitives/version", default-features = false }
+sp-arithmetic = { path = "../polkadot-sdk/substrate/primitives/arithmetic", default-features = false }
+sp-blockchain = { path = "../polkadot-sdk/substrate/primitives/blockchain", default-features = false }
+sp-rpc = { path = "../polkadot-sdk/substrate/primitives/rpc", default-features = false }
+sp-crypto-hashing = { path = "../polkadot-sdk/substrate/primitives/crypto/hashing", default-features = false }
+sp-storage = { path = "../polkadot-sdk/substrate/primitives/storage", default-features = false }
+sp-keyring = { path = "../polkadot-sdk/substrate/primitives/keyring", default-features = false }
+sp-keystore = { path = "../polkadot-sdk/substrate/primitives/keystore", default-features = false }
+sp-weights = { path = "../polkadot-sdk/substrate/primitives/weights", default-features = false }
+sp-timestamp = { path = "../polkadot-sdk/substrate/primitives/timestamp", default-features = false }
+sp-state-machine = { path = "../polkadot-sdk/substrate/primitives/state-machine", default-features = false }
+sp-consensus-grandpa = { path = "../polkadot-sdk/substrate/primitives/consensus/grandpa", default-features = false }
+sp-statement-store = { path = "../polkadot-sdk/substrate/primitives/statement-store", default-features = false }
+substrate-frame-rpc-system = { path = "../polkadot-sdk/substrate/utils/frame/rpc/system", default-features = false }
+kitchensink-runtime = { path = "../polkadot-sdk/substrate/bin/node/runtime", default-features = false }
+substrate-build-script-utils = { path = "../polkadot-sdk/substrate/utils/build-script-utils" }
+sp-consensus-aura = { path = "../polkadot-sdk/substrate/primitives/consensus/aura", default-features = false }
+sp-consensus-slots = { path = "../polkadot-sdk/substrate/primitives/consensus/slots", default-features = false }
+sp-tracing = { path = "../polkadot-sdk/substrate/primitives/tracing", default-features = false }
+sp-npos-elections = { path = "../polkadot-sdk/substrate/primitives/npos-elections", default-features = false }
+substrate-test-utils = { path = "../polkadot-sdk/substrate/test-utils", default-features = false }
+polkadot-sdk = { path = "../polkadot-sdk/umbrella", default-features = false, features = [
+	"substrate-wasm-builder",
+] }
+
+sc-cli = { path = "../polkadot-sdk/substrate/client/cli" }
+sc-consensus-grandpa = { path = "../polkadot-sdk/substrate/client/consensus/grandpa" }
+sc-client-api = { path = "../polkadot-sdk/substrate/client/api" }
+sc-consensus-babe = { path = "../polkadot-sdk/substrate/client/consensus/babe" }
+sc-rpc = { path = "../polkadot-sdk/substrate/client/rpc", default-features = false }
+sc-network = { path = "../polkadot-sdk/substrate/client/network" }
+sc-service = { path = "../polkadot-sdk/substrate/client/service" }
+sc-transaction-pool = { path = "../polkadot-sdk/substrate/client/transaction-pool" }
+sc-keystore = { path = "../polkadot-sdk/substrate/client/keystore" }
+sc-transaction-pool-api = { path = "../polkadot-sdk/substrate/client/transaction-pool/api" }
+sc-telemetry = { path = "../polkadot-sdk/substrate/client/telemetry" }
+sc-chain-spec = { path = "../polkadot-sdk/substrate/client/chain-spec" }
+sc-basic-authorship = { path = "../polkadot-sdk/substrate/client/basic-authorship" }
+sc-rpc-api = { path = "../polkadot-sdk/substrate/client/rpc-api", default-features = false }
+
+sp-consensus = { path = "../polkadot-sdk/substrate/primitives/consensus/common", default-features = false }
+substrate-prometheus-endpoint = { path = "../polkadot-sdk/substrate/utils/prometheus", default-features = false }
+substrate-cli-test-utils = { path = "../polkadot-sdk/substrate/test-utils/cli", default-features = false }
+remote-externalities = { package = "frame-remote-externalities", path = "../polkadot-sdk/substrate/utils/frame/remote-externalities", default-features = false }
+sc-consensus = { path = "../polkadot-sdk/substrate/client/consensus/common" }
+sc-consensus-babe-rpc = { path = "../polkadot-sdk/substrate/client/consensus/babe/rpc" }
+sc-consensus-epochs = { path = "../polkadot-sdk/substrate/client/consensus/epochs" }
+sc-executor = { path = "../polkadot-sdk/substrate/client/executor" }
+sc-consensus-slots = { path = "../polkadot-sdk/substrate/client/consensus/slots" }
+sc-consensus-grandpa-rpc = { path = "../polkadot-sdk/substrate/client/consensus/grandpa/rpc" }
+sc-offchain = { path = "../polkadot-sdk/substrate/client/offchain" }
+
+xcm = { path = "../polkadot-sdk", default-features = false }
